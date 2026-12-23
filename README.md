@@ -50,7 +50,8 @@ composer typo3:core:update ^13.4
 
 Updates all `typo3/cms-*` constraints to the target version. It also detects
 any remaining extensions that are still incompatible and finds their latest
-compatible versions — so everything is resolved in one `composer update -W` call.
+compatible versions — so everything is resolved in one `composer update -W` call,
+followed by `composer install` to generate the autoloader and run scripts.
 
 Use `--dry-run` to preview all changes without modifying anything.
 
@@ -100,9 +101,10 @@ composer typo3:core:update ^13.4              # Apply changes after confirmation
    - **Core packages:** `typo3/cms-*` constraint changes (e.g. `^12.4` -> `^13.4`)
    - **Extensions to upgrade:** extensions that need a version bump, including the new constraint (pre-release versions are flagged)
    - **Unresolvable extensions:** extensions with no published version compatible with the target (warning)
-5. Shows the exact `composer update ... -W` command that will be executed
+5. Shows the exact `composer update ... -W --no-autoloader --no-scripts` command that will be executed
 6. On confirmation: writes all new constraints to `composer.json` (respecting `require` vs `require-dev`) and runs `composer update` with `-W` (update with all dependencies)
-7. On failure: reverts `composer.json` to its original state
+7. Runs `composer install` in a new process to generate the autoloader and run scripts. This avoids conflicts with Composer plugins that were replaced during the update. Note that `post-install-cmd` scripts are executed instead of `post-update-cmd`
+8. If `composer update` fails: reverts `composer.json` to its original state. If only `composer install` fails, `composer.json` is kept, and you can run `composer install` again
 
 **Without this plugin** you would need to manually: open `composer.json`, change every `typo3/cms-*` constraint, search Packagist or TER for each extension to find a compatible version, update those constraints too, run `composer update`, and if it fails, figure out which package is the problem and revert your changes.
 
