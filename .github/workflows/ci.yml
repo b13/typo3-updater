@@ -25,6 +25,9 @@ jobs:
   tests:
     name: Tests (PHP ${{ matrix.php }}${{ matrix.dependencies == 'lowest' && ', lowest dependencies' || '' }})
     runs-on: ubuntu-latest
+    env:
+      # Composer skips versions with security advisories, so "lowest" would not reach Composer 2.3
+      COMPOSER_POLICY_ADVISORIES_BLOCK: ${{ matrix.dependencies == 'lowest' && '0' || '1' }}
     strategy:
       fail-fast: false
       matrix:
