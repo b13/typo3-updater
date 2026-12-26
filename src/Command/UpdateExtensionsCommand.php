@@ -13,7 +13,6 @@ namespace B13\Typo3Updater\Command;
 
 use B13\Typo3Updater\Composer\ComposerRunner;
 use Composer\Command\BaseCommand;
-use Composer\Console\Input\InputArgument;
 use Composer\Factory;
 use Composer\Json\JsonFile;
 use Composer\Package\AliasPackage;
@@ -30,6 +29,7 @@ use Composer\Repository\PathRepository;
 use Composer\Semver\Constraint\Constraint;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Helper\ProgressBar;
+use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
