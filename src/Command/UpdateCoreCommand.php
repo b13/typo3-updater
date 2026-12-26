@@ -107,6 +107,7 @@ EOT
         }
 
         $packagesToUpdate = array_values(array_unique([...$plan->packagesToUpdate, ...$removals]));
+        $removals = [...array_keys($plan->mergedCorePackages), ...$removals];
         $this->showManualCommands($io, $plan, $removals, $packagesToUpdate);
 
         if ($isDryRun) {
@@ -177,6 +178,15 @@ EOT
         if ($rows !== []) {
             $io->section('TYPO3 core packages');
             $io->table(['Package', 'Current constraint', 'New constraint'], $rows);
+        }
+
+        if ($plan->mergedCorePackages !== []) {
+            $rows = [];
+            foreach ($plan->mergedCorePackages as $name => $replacerName) {
+                $rows[] = [$name, 'merged into ' . $replacerName, 'removed from composer.json'];
+            }
+            $io->section('System extensions merged into others');
+            $io->table(['Package', 'In ' . $plan->targetLabel(), 'Change'], $rows);
         }
 
         if ($plan->upgrades !== []) {

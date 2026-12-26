@@ -18,6 +18,7 @@ final class UpgradePlan
 {
     /**
      * @param array<string, array<string, array{string, string}>> $coreChanges Section => package => [current, new constraint]
+     * @param array<string, string> $mergedCorePackages System extensions to remove from composer.json => the one replacing them
      * @param list<PackageUpgrade> $upgrades
      * @param list<LocalPackageChange> $localChanges
      * @param list<Blocker> $blockers
@@ -27,6 +28,7 @@ final class UpgradePlan
     public function __construct(
         public readonly string $targetVersion,
         public readonly array $coreChanges,
+        public readonly array $mergedCorePackages,
         public readonly array $upgrades,
         public readonly array $localChanges,
         public readonly array $blockers,
@@ -44,6 +46,6 @@ final class UpgradePlan
 
     public function hasChanges(): bool
     {
-        return $this->coreChanges !== [] || $this->upgrades !== [] || $this->localChanges !== [];
+        return $this->coreChanges !== [] || $this->mergedCorePackages !== [] || $this->upgrades !== [] || $this->localChanges !== [];
     }
 }

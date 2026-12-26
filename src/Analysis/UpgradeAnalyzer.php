@@ -54,6 +54,9 @@ final class UpgradeAnalyzer
     /** @var array<string, PackageInterface> Target releases of the installed core packages */
     private array $targetCore = [];
 
+    /** @var array<string, string> Installed core packages without a target release => the target core package replacing them */
+    private array $mergedCore = [];
+
     /** @var array<string, list<Link>> Requirements of the target core packages on other packages */
     private array $coreRequirements = [];
 
@@ -144,14 +147,22 @@ final class UpgradeAnalyzer
             }
         }
 
+        $mergedCorePackages = [];
+        foreach ($this->mergedCore as $name => $replacerName) {
+            if ($this->isRootRequired($name, $rootConstraints)) {
+                $mergedCorePackages[$name] = $replacerName;
+            }
+        }
+
         return new UpgradePlan(
             $this->targetCore['typo3/cms-core']->getPrettyVersion(),
             $coreChanges,
+            $mergedCorePackages,
             array_values($upgrades),
             $localChanges,
             $blockers,
             $platformProblems,
-            $this->packagesToUpdate(array_keys($upgrades)),
+            $this->packagesToUpdate([...array_keys($upgrades), ...array_keys($mergedCorePackages)]),
         );
     }
 
@@ -161,6 +172,7 @@ final class UpgradeAnalyzer
     private function resolveTargetCore(string $targetConstraint): array
     {
         $this->targetCore = [];
+        $this->mergedCore = [];
         $this->coreRequirements = [];
         $constraint = $this->versionParser->parseConstraints($targetConstraint);
 
@@ -171,7 +183,7 @@ final class UpgradeAnalyzer
         $this->targetCore['typo3/cms-core'] = $core;
         $this->targetLabel = 'TYPO3 ' . ltrim($core->getPrettyVersion(), 'v');
 
-        $blockers = [];
+        $missing = [];
         foreach ($this->installed as $name => $package) {
             if ($package->getType() !== 'typo3-cms-framework' || $name === 'typo3/cms-core') {
                 continue;
@@ -179,14 +191,26 @@ final class UpgradeAnalyzer
             $release = $this->findNewest($name, $constraint);
             if ($release instanceof PackageInterface) {
                 $this->targetCore[$name] = $release;
-                continue;
+            } else {
+                $missing[$name] = $package;
+            }
+        }
+
+        // A system extension merged into another one is replaced by it, otherwise it is gone
+        $blockers = [];
+        foreach ($missing as $name => $package) {
+            foreach ($this->targetCore as $replacerName => $release) {
+                if (isset($release->getReplaces()[$name])) {
+                    $this->mergedCore[$name] = $replacerName;
+                    continue 2;
+                }
             }
             $blockers[] = new Blocker(
                 $name,
                 $package->getPrettyVersion(),
                 [],
                 sprintf(
-                    'The system extension %s has no release for %s. It was probably removed or merged into another system extension, see the TYPO3 changelog.',
+                    'The system extension %s has no release for %s, and no other system extension replaces it. See the TYPO3 changelog for what became of it.',
                     $name,
                     $this->targetLabel
                 ),
@@ -310,8 +334,9 @@ final class UpgradeAnalyzer
         $reasons = [];
         foreach ($package->getRequires() as $link) {
             $name = $link->getTarget();
-            if (isset($this->targetCore[$name])) {
-                if (!$link->getConstraint()->matches(new Constraint('==', $this->targetCore[$name]->getVersion()))) {
+            $targetRelease = $this->targetCore[$name] ?? $this->targetCore[$this->mergedCore[$name] ?? ''] ?? null;
+            if ($targetRelease instanceof PackageInterface) {
+                if (!$link->getConstraint()->matches(new Constraint('==', $targetRelease->getVersion()))) {
                     $reasons[] = sprintf('requires %s %s', $name, $link->getPrettyConstraint());
                 }
                 continue;

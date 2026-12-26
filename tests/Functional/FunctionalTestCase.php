@@ -220,7 +220,7 @@ abstract class FunctionalTestCase extends TestCase
 
     private static function buildArtifacts(string $directory): void
     {
-        foreach (PackageCatalogue::CORE as $core) {
+        foreach (PackageCatalogue::CORE as $major => $core) {
             // Like the real core, it ships a class alias map, which makes class-alias-loader write its include file
             self::writeArtifact($directory, [
                 'name' => 'typo3/cms-core',
@@ -235,11 +235,18 @@ abstract class FunctionalTestCase extends TestCase
                 'Migrations/Code/ClassAliasMap.php' => "<?php\nreturn ['TYPO3\\\\CMS\\\\Core\\\\OldName' => 'TYPO3\\\\CMS\\\\Core\\\\NewName'];\n",
             ]);
             foreach (PackageCatalogue::SYSTEM_EXTENSIONS as $name) {
+                $replace = [];
+                foreach (PackageCatalogue::MERGED_SYSTEM_EXTENSIONS as $mergedName => $mergedInto) {
+                    if ($mergedInto === $name && $major > PackageCatalogue::REMOVED_SYSTEM_EXTENSIONS[$mergedName]) {
+                        $replace[$mergedName] = 'self.version';
+                    }
+                }
                 self::writeArtifact($directory, [
                     'name' => $name,
                     'version' => $core['version'],
                     'type' => 'typo3-cms-framework',
                     'require' => ['typo3/cms-core' => $core['version']],
+                    'replace' => $replace,
                     'extra' => ['typo3/cms' => ['extension-key' => substr($name, strlen('typo3/cms-'))]],
                 ]);
             }

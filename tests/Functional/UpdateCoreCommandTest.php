@@ -196,23 +196,38 @@ final class UpdateCoreCommandTest extends FunctionalTestCase
     }
 
     #[Test]
-    public function explainsASystemExtensionThatNoLongerExists(): void
+    public function removesASystemExtensionThatWasMergedIntoAnother(): void
     {
+        // typo3/cms-backend 13 replaces typo3/cms-t3editor
         $this->createProject(12, ['typo3/cms-t3editor' => '^12.4']);
 
-        [$exitCode, $output] = $this->runComposer('typo3:core:update ^13.4');
+        $output = $this->assertComposerSucceeds('typo3:core:update ^13.4');
 
-        self::assertSame(1, $exitCode, $output);
-        self::assertStringContainsString('The system extension typo3/cms-t3editor has no release for TYPO3 13.4.0', $output);
-        self::assertStringNotContainsString("'typo3/cms-t3editor:^13.4'", $output);
-
-        // Remove it? Apply the changes?
-        [$exitCode, $output] = $this->runComposer('typo3:core:update ^13.4', ['y', 'y']);
-
-        self::assertSame(0, $exitCode, $output);
+        self::assertStringContainsString('typo3/cms-t3editor', $output);
+        self::assertStringContainsString('merged into typo3/cms-backend', $output);
         self::assertSame('13.4.0', $this->installedVersion('typo3/cms-core'));
         self::assertNull($this->installedVersion('typo3/cms-t3editor'));
         self::assertArrayNotHasKey('typo3/cms-t3editor', $this->rootRequire());
+    }
+
+    #[Test]
+    public function explainsASystemExtensionThatNoLongerExists(): void
+    {
+        $this->createProject(11, ['typo3/cms-taskcenter' => '^11.5']);
+
+        [$exitCode, $output] = $this->runComposer('typo3:core:update ^12.4');
+
+        self::assertSame(1, $exitCode, $output);
+        self::assertStringContainsString('The system extension typo3/cms-taskcenter has no release for TYPO3 12.4.0', $output);
+        self::assertStringNotContainsString("'typo3/cms-taskcenter:^12.4'", $output);
+
+        // Remove it? Apply the changes?
+        [$exitCode, $output] = $this->runComposer('typo3:core:update ^12.4', ['y', 'y']);
+
+        self::assertSame(0, $exitCode, $output);
+        self::assertSame('12.4.0', $this->installedVersion('typo3/cms-core'));
+        self::assertNull($this->installedVersion('typo3/cms-taskcenter'));
+        self::assertArrayNotHasKey('typo3/cms-taskcenter', $this->rootRequire());
     }
 
     #[Test]

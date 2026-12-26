@@ -73,9 +73,15 @@ final class PackageCatalogue
     public const SYSTEM_EXTENSIONS = ['typo3/cms-backend', 'typo3/cms-frontend'];
 
     /**
-     * System extensions that only exist up to a core major, like typo3/cms-t3editor (merged in TYPO3 13).
+     * System extensions that only exist up to a core major: package name => last major.
      */
-    public const REMOVED_SYSTEM_EXTENSIONS = ['typo3/cms-t3editor' => 12];
+    public const REMOVED_SYSTEM_EXTENSIONS = ['typo3/cms-t3editor' => 12, 'typo3/cms-taskcenter' => 11];
+
+    /**
+     * Removed system extensions that another one replaces from the next major on, like the real
+     * typo3/cms-backend replaces typo3/cms-t3editor and typo3/cms-setup.
+     */
+    public const MERGED_SYSTEM_EXTENSIONS = ['typo3/cms-t3editor' => 'typo3/cms-backend'];
 
     /**
      * Real plugin releases: package name => version => directory in Plugins/.
