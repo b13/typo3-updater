@@ -1,0 +1,33 @@
+{
+	"name": "b13/typo3-updater-dev",
+	"description": "TYPO3 12 instance for trying the updater, copied to Build/ by .ddev/scripts/setup-typo3.sh. Free TYPO3 12 releases all have security advisories, so Composer may not block them here",
+	"type": "project",
+	"license": "GPL-2.0-or-later",
+	"require": {
+		"b13/container": "^3.1",
+		"georgringer/news": "^11.4",
+		"helhum/typo3-console": "^8.1",
+		"typo3/cms-backend": "^12.4",
+		"typo3/cms-core": "^12.4",
+		"typo3/cms-extbase": "^12.4",
+		"typo3/cms-filelist": "^12.4",
+		"typo3/cms-fluid": "^12.4",
+		"typo3/cms-frontend": "^12.4",
+		"typo3/cms-install": "^12.4",
+		"typo3/cms-setup": "^12.4",
+		"typo3/cms-t3editor": "^12.4"
+	},
+	"config": {
+		"allow-plugins": {
+			"helhum/typo3-console-plugin": true,
+			"typo3/class-alias-loader": true,
+			"typo3/cms-composer-installers": true
+		},
+		"sort-packages": true,
+		"policy": {
+			"advisories": {
+				"block": false
+			}
+		}
+	}
+}
