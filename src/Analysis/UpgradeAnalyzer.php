@@ -291,7 +291,7 @@ final class UpgradeAnalyzer
     {
         $conflicts = [];
         foreach ($this->installed as $name => $package) {
-            if ($this->isCorePackage($name)) {
+            if ($this->isCorePackage($name) || $this->isLeftBehind($name, $rootConstraints)) {
                 continue;
             }
             $reasons = $this->conflictsWithTarget($package);
@@ -530,6 +530,37 @@ final class UpgradeAnalyzer
         }
 
         return false;
+    }
+
+    /**
+     * Whether nothing requires the package after the upgrade, e.g. a library only the old core required.
+     * Composer removes it, so it does not have to work with the target.
+     *
+     * @param array<string, array<string, string>> $rootConstraints
+     * @param array<string, true> $visited
+     */
+    private function isLeftBehind(string $name, array $rootConstraints, array $visited = []): bool
+    {
+        if ($this->isRootRequired($name, $rootConstraints) || isset($this->coreRequirements[$name])) {
+            return false;
+        }
+        $visited[$name] = true;
+        foreach ($this->installed as $requirerName => $requirer) {
+            if (!isset($requirer->getRequires()[$name])) {
+                continue;
+            }
+            $after = $this->targetCore[$requirerName]
+                ?? $this->upgradeMinimums[$requirerName]
+                ?? ($this->isCorePackage($requirerName) || isset($this->mergedCore[$requirerName]) ? null : $requirer);
+            if ($after instanceof PackageInterface && isset($after->getRequires()[$name])) {
+                // Still required, unless the requiring package goes itself
+                if (isset($visited[$requirerName]) || !$this->isLeftBehind($requirerName, $rootConstraints, $visited)) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
     }
 
     /**

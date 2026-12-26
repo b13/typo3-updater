@@ -29,6 +29,8 @@ final class UpdateCoreCommandTest extends FunctionalTestCase
                 'acme/news-addon' => '1.0.0',
                 'acme/blog' => '12.0.0',
                 'typo3/cms-composer-installers' => '5.0.2',
+                // Required by TYPO3 11 only, Composer removes it
+                'typo3/symfony-psr-event-dispatcher-adapter' => null,
             ],
             ['acme/news' => '^1.0', 'acme/news-addon' => '^1.0', 'acme/blog' => '^12.0.0', 'typo3/cms-composer-installers' => '^5.0.2'],
         ];
@@ -56,7 +58,7 @@ final class UpdateCoreCommandTest extends FunctionalTestCase
 
     /**
      * @param array<string, string> $require
-     * @param array<string, string> $expectedVersions
+     * @param array<string, ?string> $expectedVersions
      * @param array<string, string> $expectedConstraints
      */
     #[Test]

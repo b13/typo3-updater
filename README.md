@@ -164,6 +164,38 @@ Run only them with `vendor/bin/phpunit --testsuite Functional`. Set
 `TYPO3_UPDATER_KEEP_PROJECTS=1` to keep the project of a failing test for
 inspection.
 
+### Trying the commands with DDEV
+
+`ddev start` installs a fresh TYPO3 instance in `Build/` with a few real
+extensions, and installs this checkout as a global Composer plugin (linked, so
+changes apply right away). Every `ddev start` and `ddev restart` resets the
+instance, so you can run an upgrade, look at the result, and start over.
+
+```bash
+ddev start
+ddev typo3-updater core:update ^14.3 --dry-run
+ddev typo3-updater core:update ^14.3
+ddev typo3-updater extensions:update ^14.3
+ddev typo3-updater            # lists the commands
+```
+
+The backend is at https://typo3-updater.ddev.site/typo3/ (`admin` / `Password.1`).
+
+The instance starts on TYPO3 13 by default. To start from another major
+(11, 12, 13 or 14), set it in `.ddev/.env` and restart:
+
+```bash
+echo "TYPO3_VERSION=12" > .ddev/.env
+ddev restart
+```
+
+The packages of each major are in `.ddev/typo3/composer-<major>.json`. They
+include cases the updater has to handle, e.g. `typo3/cms-t3editor` (merged
+into `typo3/cms-backend` in TYPO3 13), `typo3/cms-setup` (merged in 14),
+`helhum/typo3-console` and `georgringer/news`, which need a new major for the
+next TYPO3 version. Free TYPO3 11 and 12 releases all have security
+advisories, so the instances for them allow insecure packages.
+
 ## Credits
 
 This extension was created by Jochen Roth in 2023 for [b13 GmbH, Stuttgart](https://b13.com).

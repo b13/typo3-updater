@@ -1,0 +1,26 @@
+{
+	"name": "b13/typo3-updater-dev",
+	"description": "TYPO3 13 instance for trying the updater, copied to Build/ by .ddev/scripts/setup-typo3.sh",
+	"type": "project",
+	"license": "GPL-2.0-or-later",
+	"require": {
+		"b13/container": "^3.1",
+		"georgringer/news": "^12.3",
+		"typo3/cms-backend": "^13.4",
+		"typo3/cms-core": "^13.4",
+		"typo3/cms-extbase": "^13.4",
+		"typo3/cms-filelist": "^13.4",
+		"typo3/cms-fluid": "^13.4",
+		"typo3/cms-frontend": "^13.4",
+		"typo3/cms-install": "^13.4",
+		"typo3/cms-setup": "^13.4"
+	},
+	"config": {
+		"allow-plugins": {
+			"helhum/typo3-console-plugin": true,
+			"typo3/class-alias-loader": true,
+			"typo3/cms-composer-installers": true
+		},
+		"sort-packages": true
+	}
+}

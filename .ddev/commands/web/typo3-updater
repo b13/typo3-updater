@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+
+## Description: Run a command of the globally installed typo3-updater (this checkout) in the TYPO3 instance in Build/
+## Usage: typo3-updater [core:update|extensions:update] <constraint> [options]
+## Example: "ddev typo3-updater core:update ^14.3 --dry-run"\n"ddev typo3-updater extensions:update ^14.3"\n"ddev typo3-updater" lists the commands
+
+cd /var/www/html/Build
+if [ $# -eq 0 ]; then
+    exec composer list typo3
+fi
+command="$1"
+shift
+case "${command}" in
+    typo3:*) ;;
+    *) command="typo3:${command}" ;;
+esac
+exec composer "${command}" "$@"

@@ -1,0 +1,19 @@
+name: typo3-updater
+type: typo3
+docroot: Build/public
+composer_root: Build
+# TYPO3 11.5 to 14 all run on it
+php_version: "8.3"
+webserver_type: nginx-fpm
+database:
+  type: mariadb
+  version: "10.11"
+composer_version: "2"
+# setup-typo3.sh writes the configuration
+disable_settings_management: true
+web_environment:
+  - TYPO3_CONTEXT=Development
+hooks:
+  post-start:
+    # Resets the TYPO3 instance in Build/ on every start, see .ddev/scripts/setup-typo3.sh
+    - exec: bash /var/www/html/.ddev/scripts/setup-typo3.sh
