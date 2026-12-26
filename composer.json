@@ -9,7 +9,9 @@
     "composer-plugin-api": "^2.3"
   },
   "require-dev": {
-    "phpunit/phpunit": "^10.5 || ^11.5"
+    "phpunit/phpunit": "^10.5 || ^11.5",
+    "phpstan/phpstan": "^2.1",
+    "typo3/coding-standards": "^0.8 || ^0.9"
   },
   "autoload": {
     "psr-4": {
@@ -22,9 +24,20 @@
     }
   },
   "scripts": {
+    "ci": [
+      "@cs:check",
+      "@phpstan",
+      "@test"
+    ],
+    "cs:check": "php-cs-fixer fix --dry-run --diff",
+    "cs:fix": "php-cs-fixer fix",
+    "phpstan": "phpstan analyse",
     "test": "phpunit"
   },
   "extra": {
     "class": "B13\\Typo3Updater\\Plugin"
+  },
+  "config": {
+    "sort-packages": true
   }
 }

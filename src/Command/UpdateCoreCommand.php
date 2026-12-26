@@ -32,6 +32,17 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 
 final class UpdateCoreCommand extends BaseCommand
 {
+    private const STABLE_ONLY = [
+        'stable' => BasePackage::STABILITY_STABLE,
+    ];
+
+    private const PRE_RELEASE_STABILITIES = [
+        'stable' => BasePackage::STABILITY_STABLE,
+        'RC' => BasePackage::STABILITY_RC,
+        'beta' => BasePackage::STABILITY_BETA,
+        'alpha' => BasePackage::STABILITY_ALPHA,
+    ];
+
     protected function configure(): void
     {
         $this
@@ -233,17 +244,6 @@ EOT
         return str_starts_with($name, 'typo3/cms-');
     }
 
-    private const STABLE_ONLY = [
-        'stable' => BasePackage::STABILITY_STABLE,
-    ];
-
-    private const PRE_RELEASE_STABILITIES = [
-        'stable' => BasePackage::STABILITY_STABLE,
-        'RC' => BasePackage::STABILITY_RC,
-        'beta' => BasePackage::STABILITY_BETA,
-        'alpha' => BasePackage::STABILITY_ALPHA,
-    ];
-
     /**
      * Find installed packages incompatible with the target TYPO3 version
      * and look up their latest compatible version from remote repositories.
@@ -336,7 +336,7 @@ EOT
     /**
      * Find the latest version of a package that is compatible with the given TYPO3 core version.
      *
-     * @param array<string, int> $acceptableStabilities
+     * @param array<'stable'|'RC'|'beta'|'alpha'|'dev', BasePackage::STABILITY_*> $acceptableStabilities
      */
     private function findLatestCompatibleVersion(PackageInterface $package, CompositeRepository $remoteRepositories, string $targetVersion, array $acceptableStabilities): ?PackageInterface
     {
