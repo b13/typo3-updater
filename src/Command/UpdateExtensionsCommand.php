@@ -13,9 +13,9 @@ namespace B13\Typo3Updater\Command;
 
 use B13\Typo3Updater\Composer\ComposerRunner;
 use Composer\Command\BaseCommand;
-use Composer\Console\Input\InputArgument;
 use Composer\Factory;
 use Composer\Json\JsonFile;
+use Composer\Package\AliasPackage;
 use Composer\Package\BasePackage;
 use Composer\Package\CompletePackage;
 use Composer\Package\Link;
@@ -26,8 +26,10 @@ use Composer\Package\Version\VersionParser;
 use Composer\Repository\CompositeRepository;
 use Composer\Repository\InstalledRepositoryInterface;
 use Composer\Repository\PathRepository;
+use Composer\Semver\Constraint\Constraint;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Helper\ProgressBar;
+use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -109,12 +111,39 @@ EOT
         $requireDevPackageCommands = [];
         $processedPackages = [];
 
-        foreach ($requiredPackages as $packageName => $requiredBy) {
+        $extensions = [];
+        foreach (array_keys($requiredPackages) as $packageName) {
             $package = $installedRepository->findPackage($packageName, '*');
             if ($package && $package->getType() === 'typo3-cms-extension') {
-                $progressBar->setMessage($package->getName(), 'name');
-                $progressBar->advance();
-                $version = $this->getLatestCompatibleVersion($package, $installedRepository, $remoteRepositories);
+                $extensions[$packageName] = $package;
+            }
+        }
+
+        // An extension may need a newer version of another one, so repeat with the versions found so far
+        $latestVersions = [];
+        foreach ($extensions as $packageName => $package) {
+            $progressBar->setMessage($packageName, 'name');
+            $progressBar->advance();
+            $latestVersions[$packageName] = $this->getLatestCompatibleVersion($package, $installedRepository, $remoteRepositories, []);
+        }
+        for ($pass = 0; $pass < count($extensions); $pass++) {
+            $changed = false;
+            foreach ($extensions as $packageName => $package) {
+                $latest = $this->getLatestCompatibleVersion($package, $installedRepository, $remoteRepositories, $latestVersions);
+                if ($latest->getVersion() !== $latestVersions[$packageName]->getVersion()) {
+                    $latestVersions[$packageName] = $latest;
+                    $changed = true;
+                }
+            }
+            if (!$changed) {
+                break;
+            }
+        }
+
+        foreach ($requiredPackages as $packageName => $requiredBy) {
+            $package = $extensions[$packageName] ?? null;
+            if ($package) {
+                $version = $latestVersions[$packageName];
 
                 $newVersionAvailable = version_compare($package->getVersion(), $version->getVersion(), 'lt');
                 $processedPackages[$version->getName()] = [
@@ -266,9 +295,9 @@ EOT
         }
 
         $io->section('Running composer update...');
-        $io->writeln('Running: <info>composer update ' . implode(' ', $packagesToUpdate) . ' --no-autoloader --no-scripts</info>, followed by <info>composer install</info>');
+        $io->writeln('Running: <info>composer update ' . implode(' ', $packagesToUpdate) . ' -W --no-autoloader --no-scripts</info>, followed by <info>composer install</info>');
 
-        if ($composerRunner->update($packagesToUpdate, false)) {
+        if ($composerRunner->update($packagesToUpdate, true)) {
             $this->restoreFiles($modifiedFiles);
             $io->error('Failed to update TYPO3 extensions. All composer.json changes have been reverted.');
             return Command::FAILURE;
@@ -293,36 +322,47 @@ EOT
     }
 
     /**
-     * @return array{namesFound: array<string>, packages: array<BasePackage>}
+     * Stable releases newer than the given one, newest first. Repositories return them in no particular order.
+     *
+     * @return list<BasePackage>
      */
-    public function loadPackageVersions(PackageInterface $package, CompositeRepository $remoteRepositories): array
+    private function loadPackageVersions(PackageInterface $package, CompositeRepository $remoteRepositories): array
     {
         $versionParser = new VersionParser();
         $packagesToLoad = [];
         $packagesToLoad[$package->getName()] = $versionParser->parseConstraints('>' . $package->getVersion());
 
-        return $remoteRepositories->loadPackages($packagesToLoad, ['stable' => BasePackage::STABILITY_STABLE], []);
+        $versions = $remoteRepositories->loadPackages($packagesToLoad, ['stable' => BasePackage::STABILITY_STABLE], [])['packages'];
+        $versions = array_values(array_filter($versions, static fn(BasePackage $version): bool => !$version instanceof AliasPackage));
+        usort($versions, static fn(BasePackage $a, BasePackage $b): int => version_compare($b->getVersion(), $a->getVersion()));
+
+        return $versions;
     }
 
-    private function getLatestCompatibleVersion(PackageInterface $currentPackageVersion, InstalledRepositoryInterface $installedRepository, CompositeRepository $remoteRepositories): PackageInterface
+    /**
+     * Newest release that works with the installed core, and with the installed or recommended versions of other extensions.
+     *
+     * @param array<string, PackageInterface> $recommendedVersions Versions other extensions move to
+     */
+    private function getLatestCompatibleVersion(PackageInterface $currentPackageVersion, InstalledRepositoryInterface $installedRepository, CompositeRepository $remoteRepositories, array $recommendedVersions): PackageInterface
     {
-        $versions = $this->loadPackageVersions($currentPackageVersion, $remoteRepositories);
-
-        /** @var Package $version */
-        foreach ($versions['packages'] as $version) {
-            $requiredPackages = $version->getRequires() + $version->getDevRequires();
+        foreach ($this->loadPackageVersions($currentPackageVersion, $remoteRepositories) as $version) {
             $compatibleVersion = true;
 
-            foreach ($requiredPackages as $package) {
-                $requiredPackage = $installedRepository->findPackage($package->getTarget(), '*');
-
-                if ($requiredPackage && ($requiredPackage->getType() === 'typo3-cms-framework' || $requiredPackage->getType() === 'typo3-cms-extension')) {
-                    $versionParser = new VersionParser();
-                    $requiredConstraint = $versionParser->parseConstraints($requiredPackage->getVersion());
-                    if (!$requiredConstraint->matches($package->getConstraint())) {
-                        $compatibleVersion = false;
-                    }
+            foreach ($version->getRequires() + $version->getDevRequires() as $link) {
+                $requiredPackage = $installedRepository->findPackage($link->getTarget(), '*');
+                if (!$requiredPackage || !in_array($requiredPackage->getType(), ['typo3-cms-framework', 'typo3-cms-extension'], true)) {
+                    continue;
                 }
+                $candidates = [$requiredPackage];
+                if ($requiredPackage->getType() === 'typo3-cms-extension' && isset($recommendedVersions[$link->getTarget()])) {
+                    $candidates[] = $recommendedVersions[$link->getTarget()];
+                }
+                $matches = false;
+                foreach ($candidates as $candidate) {
+                    $matches = $matches || $link->getConstraint()->matches(new Constraint('==', $candidate->getVersion()));
+                }
+                $compatibleVersion = $compatibleVersion && $matches;
             }
 
             if ($compatibleVersion) {
@@ -335,10 +375,7 @@ EOT
 
     private function getLatestCoreCompatibleVersion(PackageInterface $currentPackageVersion, InstalledRepositoryInterface $installedRepository, CompositeRepository $remoteRepositories, string $targetConstraint): PackageInterface
     {
-        $versions = $this->loadPackageVersions($currentPackageVersion, $remoteRepositories);
-
-        /** @var Package $version */
-        foreach ($versions['packages'] as $version) {
+        foreach ($this->loadPackageVersions($currentPackageVersion, $remoteRepositories) as $version) {
             if ($this->isCompatibleWithCore($version, $targetConstraint, $installedRepository)) {
                 return $version;
             }

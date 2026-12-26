@@ -48,10 +48,13 @@ Use `--dry-run` to only see the table without making changes.
 composer typo3:core:update ^13.4
 ```
 
-Updates all `typo3/cms-*` constraints to the target version. It also detects
-any remaining extensions that are still incompatible and finds their latest
-compatible versions — so everything is resolved in one `composer update -W` call,
-followed by `composer install` to generate the autoloader and run scripts.
+Moves the project to the next TYPO3 major in one run. Before anything is
+changed, it checks every installed package against the target core: extensions
+that need a newer release, libraries the new core needs in another version,
+your platform (PHP), and system extensions that were merged or removed.
+Everything that can be resolved is resolved in a single `composer update -W`.
+Where the upgrade cannot work, it stops before changing anything and explains,
+package by package, what is in the way and what you can do about it.
 
 Use `--dry-run` to preview all changes without modifying anything.
 
@@ -94,17 +97,18 @@ composer typo3:core:update ^13.4              # Apply changes after confirmation
 
 **What it does under the hood:**
 
-1. Reads the root `composer.json` and collects all `typo3/cms-*` packages whose constraints don't yet match the target version
-2. Scans all installed extensions (packages of type `typo3-cms-extension`) and checks whether their `typo3/cms-core` constraint is compatible with the target version
-3. For each incompatible extension, queries Packagist for the latest compatible version (stable first, falls back to pre-release if no stable version exists)
-4. Displays up to three tables:
-   - **Core packages:** `typo3/cms-*` constraint changes (e.g. `^12.4` -> `^13.4`)
-   - **Extensions to upgrade:** extensions that need a version bump, including the new constraint (pre-release versions are flagged)
-   - **Unresolvable extensions:** extensions with no published version compatible with the target (warning)
-5. Shows the Composer commands to make the same changes by hand (`composer require --no-update ...`, `composer remove --no-update ...`, `composer update ... -W`), also with `--dry-run`, and the exact `composer update ... -W --no-autoloader --no-scripts` command that will be executed
-6. On confirmation: writes all new constraints to `composer.json` (respecting `require` vs `require-dev`) and runs `composer update` with `-W` (update with all dependencies)
-7. Runs `composer install` in a new process to generate the autoloader and run scripts. This avoids conflicts with Composer plugins that were replaced during the update. Note that `post-install-cmd` scripts are executed instead of `post-update-cmd`
-8. If `composer update` fails: reverts `composer.json` to its original state. If only `composer install` fails, `composer.json` is kept, and you can run `composer install` again
+1. Resolves the target core: the newest `typo3/cms-core` release matching the constraint, and the matching release of every installed system extension
+2. Analyses the project against it, without changing anything:
+   - **Platform:** the PHP version (and extensions) the target core requires, including `config.platform` overrides
+   - **Packages:** every installed package that requires a `typo3/cms-*` package, a library the target core needs in another version (e.g. `psr/log`), or an old version of a package that has to be upgraded itself. For each, it looks for the oldest release that works with the target (stable first, falls back to a pre-release)
+   - **System extensions:** one merged into another (e.g. `typo3/cms-setup` into `typo3/cms-backend` in TYPO3 14) is removed from `composer.json`; one that no longer exists blocks the upgrade
+   - **Your own constraints:** a root requirement that rules out what the new core needs is raised; constraints in local packages (path repositories) are updated too
+3. Displays the plan: core constraints, merged system extensions, packages to upgrade (with the reason why each one does not work with the target, and the newest compatible version), and local package changes
+4. If a package blocks the upgrade, explains why (e.g. "requires psr/log ^1.0, but TYPO3 12.4.0 requires psr/log ^2.0 || ^3.0"), who requires it, and what you can do. If it is only required by your `composer.json`, it offers to remove it (default: no). Otherwise it stops without changing anything
+5. Shows the Composer commands to make the same changes by hand, also with `--dry-run`
+6. On confirmation: writes the new constraints to `composer.json` (respecting `require` vs `require-dev`) and runs one `composer update <packages> -W --no-autoloader --no-scripts`, so Composer picks the newest versions that fit together
+7. Sets the constraints of the upgraded packages to the versions actually installed (`^x.y.z`, or the exact version for a pre-release), then runs `composer update --lock` in a new process to generate the autoloader and run scripts. A new process avoids conflicts with Composer plugins that were replaced during the update (e.g. `typo3/class-alias-loader` 1 -> 2 for TYPO3 14), so `post-update-cmd` scripts run in it
+8. If `composer update` fails: reverts `composer.json`, and explains the typical causes, with `composer why-not typo3/cms-core <version>` to dig deeper. Conflicts deeper than the direct requirements of the core are left to Composer's solver, whose report names the packages involved
 
 **Without this plugin** you would need to manually: open `composer.json`, change every `typo3/cms-*` constraint, search Packagist or TER for each extension to find a compatible version, update those constraints too, run `composer update`, and if it fails, figure out which package is the problem and revert your changes.
 
@@ -138,7 +142,7 @@ composer typo3:extensions:update ^13.4               # Interactively update exte
 6. Without `--dry-run`: asks for confirmation, then interactively offers to:
    - Bump version constraints in local package `composer.json` files (e.g. path repository extensions)
    - Write the new constraints with `composer require --no-update` (and `composer require --dev --no-update` separately for dev dependencies)
-7. Runs `composer update <extensions> --no-autoloader --no-scripts`, followed by `composer install` in a new process, like `typo3:core:update`
+7. Runs `composer update <extensions> -W --no-autoloader --no-scripts`, followed by `composer install` in a new process, like `typo3:core:update`. Extensions that need each other's update (e.g. an add-on requiring the next major of its base extension) are updated together
 8. If writing the constraints or `composer update` fails: reverts all modified `composer.json` files to their original state. If only `composer install` fails, the changes are kept, and you can run `composer install` again
 
 **Without this plugin** you would need to: manually check each extension's page on Packagist or TER, compare version constraints, figure out which version supports your target TYPO3 version, and update constraints in potentially multiple `composer.json` files across your project.
@@ -150,6 +154,15 @@ composer install
 composer ci          # cs:check, phpstan and test
 composer cs:fix      # apply the TYPO3 coding standards
 ```
+
+The functional tests (`tests/Functional`, PHP 8.2+) create real Composer
+projects and run the commands in them, against fake TYPO3 11 to 14 packages
+from a local artifact repository, with the real Composer plugins of the core
+(`typo3/class-alias-loader`, `typo3/cms-composer-installers`). They cover every
+major upgrade and the conflicts described above, and need no network.
+Run only them with `vendor/bin/phpunit --testsuite Functional`. Set
+`TYPO3_UPDATER_KEEP_PROJECTS=1` to keep the project of a failing test for
+inspection.
 
 ## Credits
 

@@ -22,39 +22,39 @@ use Symfony\Component\Console\Output\OutputInterface;
 final class ComposerRunnerTest extends TestCase
 {
     #[Test]
-    public function installCommandRunsGivenComposerBinaryWithCurrentPhp(): void
+    public function commandRunsGivenComposerBinaryWithCurrentPhp(): void
     {
         $runner = new ComposerRunner(new ArrayInput([]), new BufferedOutput(), '/usr/local/bin/composer');
 
-        self::assertSame([PHP_BINARY, '/usr/local/bin/composer', 'install', '--no-ansi'], $runner->buildInstallCommand());
+        self::assertSame([PHP_BINARY, '/usr/local/bin/composer', 'update', '--lock', '--no-ansi'], $runner->buildCommand(['update', '--lock']));
     }
 
     #[Test]
-    public function installCommandFailsWithoutComposerBinary(): void
+    public function commandFailsWithoutComposerBinary(): void
     {
         $runner = new ComposerRunner(new ArrayInput([]), new BufferedOutput(), '');
 
         $this->expectException(\RuntimeException::class);
         $this->expectExceptionMessage('COMPOSER_BINARY');
-        $runner->buildInstallCommand();
+        $runner->buildCommand(['install']);
     }
 
     #[Test]
-    public function installCommandPassesDecoration(): void
+    public function commandPassesDecoration(): void
     {
         $runner = new ComposerRunner(new ArrayInput([]), new BufferedOutput(decorated: true), 'composer');
 
-        self::assertContains('--ansi', $runner->buildInstallCommand());
+        self::assertContains('--ansi', $runner->buildCommand(['install']));
     }
 
     #[Test]
-    public function installCommandPassesNonInteractiveMode(): void
+    public function commandPassesNonInteractiveMode(): void
     {
         $input = new ArrayInput([]);
         $input->setInteractive(false);
         $runner = new ComposerRunner($input, new BufferedOutput(), 'composer');
 
-        self::assertContains('--no-interaction', $runner->buildInstallCommand());
+        self::assertContains('--no-interaction', $runner->buildCommand(['install']));
     }
 
     public static function verbosityDataProvider(): \Generator
@@ -67,10 +67,10 @@ final class ComposerRunnerTest extends TestCase
 
     #[Test]
     #[DataProvider('verbosityDataProvider')]
-    public function installCommandPassesVerbosity(int $verbosity, string $expectedFlag): void
+    public function commandPassesVerbosity(int $verbosity, string $expectedFlag): void
     {
         $runner = new ComposerRunner(new ArrayInput([]), new BufferedOutput($verbosity), 'composer');
 
-        self::assertSame($expectedFlag, $runner->buildInstallCommand()[4]);
+        self::assertSame($expectedFlag, $runner->buildCommand(['install'])[4]);
     }
 }
