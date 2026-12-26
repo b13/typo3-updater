@@ -101,7 +101,7 @@ composer typo3:core:update ^13.4              # Apply changes after confirmation
    - **Core packages:** `typo3/cms-*` constraint changes (e.g. `^12.4` -> `^13.4`)
    - **Extensions to upgrade:** extensions that need a version bump, including the new constraint (pre-release versions are flagged)
    - **Unresolvable extensions:** extensions with no published version compatible with the target (warning)
-5. Shows the exact `composer update ... -W --no-autoloader --no-scripts` command that will be executed
+5. Shows the Composer commands to make the same changes by hand (`composer require --no-update ...`, `composer remove --no-update ...`, `composer update ... -W`), also with `--dry-run`, and the exact `composer update ... -W --no-autoloader --no-scripts` command that will be executed
 6. On confirmation: writes all new constraints to `composer.json` (respecting `require` vs `require-dev`) and runs `composer update` with `-W` (update with all dependencies)
 7. Runs `composer install` in a new process to generate the autoloader and run scripts. This avoids conflicts with Composer plugins that were replaced during the update. Note that `post-install-cmd` scripts are executed instead of `post-update-cmd`
 8. If `composer update` fails: reverts `composer.json` to its original state. If only `composer install` fails, `composer.json` is kept, and you can run `composer install` again

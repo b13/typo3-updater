@@ -12,6 +12,7 @@ namespace B13\Typo3Updater\Command;
  */
 
 use B13\Typo3Updater\Composer\ComposerRunner;
+use B13\Typo3Updater\Composer\ManualCommands;
 use Composer\Command\BaseCommand;
 use Composer\Console\Input\InputArgument;
 use Composer\Factory;
@@ -22,6 +23,7 @@ use Composer\Package\PackageInterface;
 use Composer\Package\Version\VersionParser;
 use Composer\Repository\CompositeRepository;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -94,8 +96,13 @@ EOT
         $extensionUpgrades = $this->findExtensionUpgrades($targetVersion);
 
         $updatedData = $originalData;
+        // New constraints per section, to show the equivalent manual commands
+        $requireChanges = [];
+        $requireDevChanges = [];
+        $removals = [];
         foreach ($packagesToUpdate as $packageName) {
             $updatedData['require'][$packageName] = $targetVersion;
+            $requireChanges[$packageName] = $targetVersion;
         }
 
         if (!empty($extensionUpgrades)) {
@@ -118,8 +125,10 @@ EOT
                     // Update constraint in the correct section
                     if (isset($requireDev[$upgrade['name']])) {
                         $updatedData['require-dev'][$upgrade['name']] = $upgrade['newConstraint'];
+                        $requireDevChanges[$upgrade['name']] = $upgrade['newConstraint'];
                     } elseif (isset($require[$upgrade['name']])) {
                         $updatedData['require'][$upgrade['name']] = $upgrade['newConstraint'];
+                        $requireChanges[$upgrade['name']] = $upgrade['newConstraint'];
                     }
                 } else {
                     $unresolvedRows[] = [
@@ -144,6 +153,7 @@ EOT
         }
 
         if ($isDryRun) {
+            $this->showManualCommands($io, $requireChanges, $requireDevChanges, $removals, $packagesToUpdate);
             $io->note('Dry-run mode: no changes were made.');
             return Command::SUCCESS;
         }
@@ -157,13 +167,14 @@ EOT
             if ($io->askQuestion($removeQuestion)) {
                 foreach ($unresolvedNames as $name) {
                     unset($updatedData['require'][$name], $updatedData['require-dev'][$name]);
+                    $removals[] = $name;
                     $packagesToUpdate[] = $name;
                 }
             }
         }
 
-        $io->writeln('');
-        $io->writeln('This will run: <info>composer update ' . implode(' ', $packagesToUpdate) . ' -W --no-autoloader --no-scripts</info>');
+        $this->showManualCommands($io, $requireChanges, $requireDevChanges, $removals, $packagesToUpdate);
+        $io->writeln('This will write composer.json and run: <info>composer update ' . implode(' ', $packagesToUpdate) . ' -W --no-autoloader --no-scripts</info>');
         $io->writeln('followed by: <info>composer install</info>');
         $io->writeln('');
 
@@ -199,6 +210,22 @@ EOT
 
         $io->success('TYPO3 core and extensions updated successfully.');
         return Command::SUCCESS;
+    }
+
+    /**
+     * @param array<string, string> $requireChanges
+     * @param array<string, string> $requireDevChanges
+     * @param list<string> $removals
+     * @param list<string> $packagesToUpdate
+     */
+    private function showManualCommands(SymfonyStyle $io, array $requireChanges, array $requireDevChanges, array $removals, array $packagesToUpdate): void
+    {
+        $io->writeln('');
+        $io->writeln('To make the same changes by hand, run:');
+        foreach (ManualCommands::forUpdate($requireChanges, $requireDevChanges, $removals, $packagesToUpdate) as $command) {
+            $io->writeln('  <info>' . OutputFormatter::escape($command) . '</info>');
+        }
+        $io->writeln('');
     }
 
     private function isTypo3Package(string $name): bool
