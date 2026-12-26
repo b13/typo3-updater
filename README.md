@@ -143,6 +143,14 @@ composer typo3:extensions:update ^13.4               # Interactively update exte
 
 **Without this plugin** you would need to: manually check each extension's page on Packagist or TER, compare version constraints, figure out which version supports your target TYPO3 version, and update constraints in potentially multiple `composer.json` files across your project.
 
+## Development
+
+```bash
+composer install
+composer ci          # cs:check, phpstan and test
+composer cs:fix      # apply the TYPO3 coding standards
+```
+
 ## Credits
 
 This extension was created by Jochen Roth in 2023 for [b13 GmbH, Stuttgart](https://b13.com).
