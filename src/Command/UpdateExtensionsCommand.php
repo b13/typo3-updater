@@ -152,7 +152,7 @@ EOT
                 $package['compatible-with-current'] instanceof Package ? '✅' : '❌',
             ];
 
-            if ($isUpgrade) {
+            if (isset($package['compatible-with-next'])) {
                 $nextVersionForTarget = $package['compatible-with-next']['compatible-with-target'];
 
                 if ($package['compatible-with-next']['new']) {
@@ -292,6 +292,9 @@ EOT
         return Command::SUCCESS;
     }
 
+    /**
+     * @return array{namesFound: array<string>, packages: array<BasePackage>}
+     */
     public function loadPackageVersions(PackageInterface $package, CompositeRepository $remoteRepositories): array
     {
         $versionParser = new VersionParser();
@@ -368,6 +371,9 @@ EOT
         return null;
     }
 
+    /**
+     * @param array<mixed> $units
+     */
     private function getProgressBar(array $units, SymfonyStyle $io): ProgressBar
     {
         ProgressBar::setFormatDefinition('packages', ' %current%/%max% -- %message% %name%');
@@ -381,7 +387,7 @@ EOT
     }
 
     /**
-     * @param array<string, array> $modifiedFiles Map of file path => original parsed content
+     * @param array<string, array<mixed>> $modifiedFiles Map of file path => original parsed content
      */
     private function restoreFiles(array $modifiedFiles): void
     {
