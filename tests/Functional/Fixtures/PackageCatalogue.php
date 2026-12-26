@@ -33,6 +33,8 @@ final class PackageCatalogue
                 'typo3/cms-composer-installers' => '^2.0 || ^3.0 || ^4.0',
                 'psr/log' => '^1.0',
                 'doctrine/dbal' => '^2.13.8',
+                // Dropped by TYPO3 12, which needs what it rules out
+                'typo3/symfony-psr-event-dispatcher-adapter' => '^1.0 || ^2.0',
             ],
         ],
         12 => [
@@ -110,6 +112,10 @@ final class PackageCatalogue
             '2.13.9' => ['php' => '^7.1 || ^8'],
             '3.9.0' => ['php' => '^7.4 || ^8.0', 'psr/cache' => '^1.0 || ^2.0 || ^3.0'],
             '4.4.4' => ['php' => '^8.2', 'psr/cache' => '^3.0'],
+        ],
+        // The real one requires symfony/event-dispatcher-contracts ^2.0, TYPO3 12 needs ^3.1
+        'typo3/symfony-psr-event-dispatcher-adapter' => [
+            '2.1.0' => ['psr/log' => '^1.0'],
         ],
         'psr/cache' => [
             '1.0.1' => ['php' => '>=5.3.0'],
