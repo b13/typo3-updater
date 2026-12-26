@@ -137,8 +137,9 @@ composer typo3:extensions:update ^13.4               # Interactively update exte
 5. With `--dry-run`: stops after the table
 6. Without `--dry-run`: asks for confirmation, then interactively offers to:
    - Bump version constraints in local package `composer.json` files (e.g. path repository extensions)
-   - Run `composer require` (and `composer require --dev` separately for dev dependencies) to update extensions
-7. On failure: reverts all modified `composer.json` files to their original state
+   - Write the new constraints with `composer require --no-update` (and `composer require --dev --no-update` separately for dev dependencies)
+7. Runs `composer update <extensions> --no-autoloader --no-scripts`, followed by `composer install` in a new process, like `typo3:core:update`
+8. If writing the constraints or `composer update` fails: reverts all modified `composer.json` files to their original state. If only `composer install` fails, the changes are kept, and you can run `composer install` again
 
 **Without this plugin** you would need to: manually check each extension's page on Packagist or TER, compare version constraints, figure out which version supports your target TYPO3 version, and update constraints in potentially multiple `composer.json` files across your project.
 
