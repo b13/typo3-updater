@@ -11,8 +11,8 @@ namespace B13\Typo3Updater\Command;
  * LICENSE file that was distributed with this source code.
  */
 
+use B13\Typo3Updater\Composer\ComposerRunner;
 use Composer\Command\BaseCommand;
-use Composer\Console\Application;
 use Composer\Console\Input\InputArgument;
 use Composer\Factory;
 use Composer\Json\JsonFile;
@@ -21,15 +21,12 @@ use Composer\Package\Link;
 use Composer\Package\PackageInterface;
 use Composer\Package\Version\VersionParser;
 use Composer\Repository\CompositeRepository;
-use Composer\Util\Platform;
 use Symfony\Component\Console\Command\Command;
-use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Question\ConfirmationQuestion;
 use Symfony\Component\Console\Style\SymfonyStyle;
-use Symfony\Component\Process\Process;
 
 final class UpdateCoreCommand extends BaseCommand
 {
@@ -179,23 +176,8 @@ EOT
 
         $io->section('Running composer update...');
 
-        // Composer plugins may be replaced during the update while classes of their old version
-        // are still loaded (e.g. typo3/class-alias-loader 1.x -> 2.x with TYPO3 14.3), which can
-        // crash the autoload dump. It is therefore left to a fresh process, as are the scripts,
-        // since they may depend on the autoloader.
-        $application = new Application();
-        $application->setAutoExit(false);
-
-        $arrayInput = new ArrayInput([
-            'command' => 'update',
-            'packages' => $packagesToUpdate,
-            '-W' => true,
-            '--no-autoloader' => true,
-            '--no-scripts' => true,
-        ]);
-        $exitCode = $application->run($arrayInput, $output);
-
-        if ($exitCode) {
+        $composerRunner = new ComposerRunner($input, $output);
+        if ($composerRunner->update($packagesToUpdate, true)) {
             $jsonFile->write($originalData);
             $io->error('Failed to update TYPO3 packages. composer.json has been reverted.');
             return Command::FAILURE;
@@ -203,46 +185,20 @@ EOT
 
         $io->section('Running composer install...');
 
-        if ($this->runComposerInstall($input, $output) !== 0) {
-            // Packages and composer.lock are already updated, so composer.json must not be reverted
-            $io->error('The packages have been updated, but "composer install" failed. Fix the reported problem and run "composer install" again to complete the update.');
+        // Packages and composer.lock are already updated, so composer.json must not be reverted
+        try {
+            $installFailed = $composerRunner->installInNewProcess() !== 0;
+        } catch (\RuntimeException $exception) {
+            $io->error($exception->getMessage());
+            $installFailed = true;
+        }
+        if ($installFailed) {
+            $io->error('The packages have been updated, but "composer install" did not complete. Fix the reported problem and run "composer install" to complete the update.');
             return Command::FAILURE;
         }
 
         $io->success('TYPO3 core and extensions updated successfully.');
         return Command::SUCCESS;
-    }
-
-    /**
-     * Run "composer install" in a new PHP process, so that only the updated plugin classes are loaded.
-     */
-    private function runComposerInstall(InputInterface $input, OutputInterface $output): int
-    {
-        $command = [PHP_BINARY, (string)Platform::getEnv('COMPOSER_BINARY'), 'install'];
-        $command[] = $output->isDecorated() ? '--ansi' : '--no-ansi';
-        if (!$input->isInteractive()) {
-            $command[] = '--no-interaction';
-        }
-        if ($output->isQuiet()) {
-            $command[] = '--quiet';
-        } elseif ($output->isDebug()) {
-            $command[] = '-vvv';
-        } elseif ($output->isVeryVerbose()) {
-            $command[] = '-vv';
-        } elseif ($output->isVerbose()) {
-            $command[] = '-v';
-        }
-
-        $process = new Process($command);
-        $process->setTimeout(null);
-        // Attach the terminal so that plugins and scripts can still ask questions
-        if ($input->isInteractive() && stream_isatty(STDIN) && stream_isatty(STDOUT) && Process::isTtySupported()) {
-            $process->setTty(true);
-        }
-
-        return $process->run(static function (string $type, string $buffer) use ($output): void {
-            $output->write($buffer, false, OutputInterface::OUTPUT_RAW);
-        });
     }
 
     private function isTypo3Package(string $name): bool
