@@ -11,9 +11,10 @@ namespace B13\Typo3Updater\Command;
  * LICENSE file that was distributed with this source code.
  */
 
+use B13\Typo3Updater\Composer\ComposerRunner;
 use Composer\Command\BaseCommand;
-use Composer\Console\Application;
 use Composer\Console\Input\InputArgument;
+use Composer\Factory;
 use Composer\Json\JsonFile;
 use Composer\Package\BasePackage;
 use Composer\Package\CompletePackage;
@@ -27,7 +28,6 @@ use Composer\Repository\InstalledRepositoryInterface;
 use Composer\Repository\PathRepository;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Helper\ProgressBar;
-use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -226,40 +226,69 @@ EOT
             }
         }
 
-        if (!empty($requirePackageCommands)) {
-            $io->info(['To update TYPO3 extensions (require) run: ', 'composer req ' . implode(' ', $requirePackageCommands)]);
+        // Write the new constraints to the root composer.json first, then update all packages at once
+        $composerRunner = new ComposerRunner($input, $output);
+        $rootComposerFile = Factory::getComposerFile();
+        $packagesToUpdate = [];
+        $requireSteps = [
+            'require' => [$requirePackageCommands, []],
+            'require-dev' => [$requireDevPackageCommands, ['--dev' => true]],
+        ];
 
-            $question = new ConfirmationQuestion('Run the require command shown above? [Y/n] ', true);
-            if ($io->askQuestion($question)) {
-                $application = new Application();
-                $arrayInput = new ArrayInput(['command' => 'require', 'packages' => $requirePackageCommands]);
-                $exitCode = $application->run($arrayInput, $output);
+        foreach ($requireSteps as $section => [$packageSpecs, $options]) {
+            if (empty($packageSpecs)) {
+                continue;
+            }
 
-                if ($exitCode) {
-                    $this->restoreFiles($modifiedFiles);
-                    $this->getIO()->error('Failed to update TYPO3 extensions. All composer.json changes have been reverted.');
-                    return Command::FAILURE;
-                }
+            $command = 'composer require' . (isset($options['--dev']) ? ' --dev' : '') . ' --no-update';
+            $io->info(['To update TYPO3 extensions (' . $section . ') run: ', $command . ' ' . implode(' ', $packageSpecs)]);
+
+            $question = new ConfirmationQuestion('Update the extensions in ' . $section . ' to the versions shown above? [Y/n] ', true);
+            if (!$io->askQuestion($question)) {
+                continue;
+            }
+
+            if (!isset($modifiedFiles[$rootComposerFile])) {
+                $modifiedFiles[$rootComposerFile] = (new JsonFile($rootComposerFile))->read();
+            }
+            if ($composerRunner->run(['command' => 'require', 'packages' => $packageSpecs, '--no-update' => true] + $options)) {
+                $this->restoreFiles($modifiedFiles);
+                $io->error('Failed to update the constraints in composer.json. All composer.json changes have been reverted.');
+                return Command::FAILURE;
+            }
+            foreach ($packageSpecs as $packageSpec) {
+                $packagesToUpdate[] = explode(':', $packageSpec, 2)[0];
             }
         }
 
-        if (!empty($requireDevPackageCommands)) {
-            $io->info(['To update TYPO3 extensions (require-dev) run: ', 'composer req --dev ' . implode(' ', $requireDevPackageCommands)]);
-
-            $question = new ConfirmationQuestion('Run the require --dev command shown above? [Y/n] ', true);
-            if ($io->askQuestion($question)) {
-                $application = new Application();
-                $arrayInput = new ArrayInput(['command' => 'require', 'packages' => $requireDevPackageCommands, '--dev' => true]);
-                $exitCode = $application->run($arrayInput, $output);
-
-                if ($exitCode) {
-                    $this->restoreFiles($modifiedFiles);
-                    $this->getIO()->error('Failed to update TYPO3 dev extensions. All composer.json changes have been reverted.');
-                    return Command::FAILURE;
-                }
-            }
+        if (empty($packagesToUpdate)) {
+            return Command::SUCCESS;
         }
 
+        $io->section('Running composer update...');
+        $io->writeln('Running: <info>composer update ' . implode(' ', $packagesToUpdate) . ' --no-autoloader --no-scripts</info>, followed by <info>composer install</info>');
+
+        if ($composerRunner->update($packagesToUpdate, false)) {
+            $this->restoreFiles($modifiedFiles);
+            $io->error('Failed to update TYPO3 extensions. All composer.json changes have been reverted.');
+            return Command::FAILURE;
+        }
+
+        $io->section('Running composer install...');
+
+        // Packages and composer.lock are already updated, so composer.json files must not be reverted
+        try {
+            $installFailed = $composerRunner->installInNewProcess() !== 0;
+        } catch (\RuntimeException $exception) {
+            $io->error($exception->getMessage());
+            $installFailed = true;
+        }
+        if ($installFailed) {
+            $io->error('The extensions have been updated, but "composer install" did not complete. Fix the reported problem and run "composer install" to complete the update.');
+            return Command::FAILURE;
+        }
+
+        $io->success('TYPO3 extensions updated successfully.');
         return Command::SUCCESS;
     }
 
