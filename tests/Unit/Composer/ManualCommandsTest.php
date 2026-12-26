@@ -50,4 +50,13 @@ final class ManualCommandsTest extends TestCase
             'composer update typo3/cms-core vendor/dev-ext vendor/abandoned -W',
         ], $commands);
     }
+
+    #[Test]
+    public function describesTheChangeOfALocalPackage(): void
+    {
+        self::assertSame(
+            'In packages/site/composer.json, set typo3/cms-core to "^14.3", acme/news to ">=3.0.0"',
+            ManualCommands::forLocalPackage('packages/site/composer.json', ['typo3/cms-core' => '^14.3', 'acme/news' => '>=3.0.0'])
+        );
+    }
 }

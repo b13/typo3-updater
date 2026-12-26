@@ -78,7 +78,18 @@ final class ComposerRunner
      */
     public function installInNewProcess(): int
     {
-        $process = new Process($this->buildInstallCommand());
+        return $this->runInNewProcess(['install']);
+    }
+
+    /**
+     * Run a Composer command in a new PHP process, so that only the updated plugin classes are loaded.
+     *
+     * @param list<string> $arguments e.g. ['update', '--lock']
+     * @throws \RuntimeException if the Composer binary is unknown
+     */
+    public function runInNewProcess(array $arguments): int
+    {
+        $process = new Process($this->buildCommand($arguments));
         $process->setTimeout(null);
         // Attach the terminal so that plugins and scripts can still ask questions
         if ($this->input->isInteractive() && stream_isatty(STDIN) && stream_isatty(STDOUT) && Process::isTtySupported()) {
@@ -91,16 +102,17 @@ final class ComposerRunner
     }
 
     /**
+     * @param list<string> $arguments
      * @return list<string>
      * @throws \RuntimeException if the Composer binary is unknown
      */
-    public function buildInstallCommand(): array
+    public function buildCommand(array $arguments): array
     {
         if ($this->composerBinary === '') {
-            throw new \RuntimeException('Cannot start "composer install": the environment variable COMPOSER_BINARY is not set.');
+            throw new \RuntimeException('Cannot start "composer ' . implode(' ', $arguments) . '": the environment variable COMPOSER_BINARY is not set.');
         }
 
-        $command = [PHP_BINARY, $this->composerBinary, 'install'];
+        $command = [PHP_BINARY, $this->composerBinary, ...$arguments];
         $command[] = $this->output->isDecorated() ? '--ansi' : '--no-ansi';
         if (!$this->input->isInteractive()) {
             $command[] = '--no-interaction';

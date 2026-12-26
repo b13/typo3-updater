@@ -43,6 +43,21 @@ final class ManualCommands
     }
 
     /**
+     * The change to make in the composer.json of a local (path repository) package.
+     *
+     * @param array<string, string> $constraints Package name => new constraint
+     */
+    public static function forLocalPackage(string $composerFile, array $constraints): string
+    {
+        $changes = [];
+        foreach ($constraints as $name => $constraint) {
+            $changes[] = $name . ' to "' . $constraint . '"';
+        }
+
+        return 'In ' . $composerFile . ', set ' . implode(', ', $changes);
+    }
+
+    /**
      * @param array<string, string> $constraints
      */
     private static function packageSpecs(array $constraints): string
