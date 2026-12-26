@@ -171,6 +171,8 @@ abstract class FunctionalTestCase extends TestCase
             'COMPOSER_DISABLE_NETWORK' => '1',
             'COMPOSER_NO_AUDIT' => '1',
             'COMPOSER_ALLOW_SUPERUSER' => '1',
+            // Wide enough that messages are not wrapped
+            'COLUMNS' => '300',
             // Composer reads answers from a pipe only in this mode, it also turns off GitHub Actions annotations
             'COMPOSER_TESTS_ARE_RUNNING' => $answers === [] ? false : '1',
         ]);
@@ -218,7 +220,7 @@ abstract class FunctionalTestCase extends TestCase
 
     private static function buildArtifacts(string $directory): void
     {
-        foreach (PackageCatalogue::CORE as $major => $core) {
+        foreach (PackageCatalogue::CORE as $core) {
             // Like the real core, it ships a class alias map, which makes class-alias-loader write its include file
             self::writeArtifact($directory, [
                 'name' => 'typo3/cms-core',
@@ -240,6 +242,20 @@ abstract class FunctionalTestCase extends TestCase
                     'require' => ['typo3/cms-core' => $core['version']],
                     'extra' => ['typo3/cms' => ['extension-key' => substr($name, strlen('typo3/cms-'))]],
                 ]);
+            }
+        }
+
+        foreach (PackageCatalogue::REMOVED_SYSTEM_EXTENSIONS as $name => $lastMajor) {
+            foreach (PackageCatalogue::CORE as $major => $core) {
+                if ($major <= $lastMajor) {
+                    self::writeArtifact($directory, [
+                        'name' => $name,
+                        'version' => $core['version'],
+                        'type' => 'typo3-cms-framework',
+                        'require' => ['typo3/cms-core' => $core['version']],
+                        'extra' => ['typo3/cms' => ['extension-key' => substr($name, strlen('typo3/cms-'))]],
+                    ]);
+                }
             }
         }
 

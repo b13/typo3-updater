@@ -153,6 +153,69 @@ final class UpdateCoreCommandTest extends FunctionalTestCase
     }
 
     #[Test]
+    public function updatesAnExtensionThatPinsAnOldVersionOfAnUpgradedExtension(): void
+    {
+        // acme/news has to move to 3.x for TYPO3 14, acme/news-related 1.0.0 allows 2.x only, 1.1.0 allows both
+        $this->createProject(13, ['acme/news' => '^2.0', 'acme/news-related' => '1.0.0']);
+        $this->widenConstraints(['acme/news-related' => '^1.0']);
+
+        $this->assertComposerSucceeds('typo3:core:update ^14.3');
+
+        self::assertSame('3.0.0', $this->installedVersion('acme/news'));
+        self::assertSame('1.1.0', $this->installedVersion('acme/news-related'));
+        self::assertSame('^1.1.0', $this->rootRequire()['acme/news-related']);
+    }
+
+    #[Test]
+    public function explainsAnExtensionThatPinsAnOldVersionOfAnUpgradedExtension(): void
+    {
+        $this->createProject(13, ['acme/news' => '^2.0', 'acme/news-pinned' => '^1.0']);
+
+        [$exitCode, $output] = $this->runComposer('typo3:core:update ^14.3');
+
+        self::assertSame(1, $exitCode, $output);
+        self::assertStringContainsString('acme/news-pinned', $output);
+        self::assertStringContainsString('requires acme/news ^2.0, but acme/news has to be upgraded to 3.0.0 or newer', $output);
+        self::assertStringNotContainsString('Running composer update', $output);
+    }
+
+    #[Test]
+    public function explainsAConflictTheAnalysisDoesNotSeeAndRevertsComposerJson(): void
+    {
+        // TYPO3 13 requires doctrine/dbal 4, which requires psr/cache 3, while the extension pins psr/cache 1
+        $this->createProject(12, ['acme/cache-legacy' => '^1.0']);
+        $composerJson = (string)file_get_contents($this->projectDir . '/composer.json');
+
+        [$exitCode, $output] = $this->runComposer('typo3:core:update ^13.4');
+
+        self::assertSame(1, $exitCode, $output);
+        self::assertStringContainsString('Composer could not find package versions that work together with TYPO3 13.4.0', $output);
+        self::assertStringContainsString('composer why-not typo3/cms-core 13.4.0', $output);
+        self::assertSame($composerJson, file_get_contents($this->projectDir . '/composer.json'));
+        self::assertSame('12.4.0', $this->installedVersion('typo3/cms-core'));
+    }
+
+    #[Test]
+    public function explainsASystemExtensionThatNoLongerExists(): void
+    {
+        $this->createProject(12, ['typo3/cms-t3editor' => '^12.4']);
+
+        [$exitCode, $output] = $this->runComposer('typo3:core:update ^13.4');
+
+        self::assertSame(1, $exitCode, $output);
+        self::assertStringContainsString('The system extension typo3/cms-t3editor has no release for TYPO3 13.4.0', $output);
+        self::assertStringNotContainsString("'typo3/cms-t3editor:^13.4'", $output);
+
+        // Remove it? Apply the changes?
+        [$exitCode, $output] = $this->runComposer('typo3:core:update ^13.4', ['y', 'y']);
+
+        self::assertSame(0, $exitCode, $output);
+        self::assertSame('13.4.0', $this->installedVersion('typo3/cms-core'));
+        self::assertNull($this->installedVersion('typo3/cms-t3editor'));
+        self::assertArrayNotHasKey('typo3/cms-t3editor', $this->rootRequire());
+    }
+
+    #[Test]
     public function stopsWhenThePlatformDoesNotMeetTheRequirementsOfTheTarget(): void
     {
         $this->createProject(12, [], ['config' => ['platform' => ['php' => '8.1.30']]]);

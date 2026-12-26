@@ -73,6 +73,11 @@ final class PackageCatalogue
     public const SYSTEM_EXTENSIONS = ['typo3/cms-backend', 'typo3/cms-frontend'];
 
     /**
+     * System extensions that only exist up to a core major, like typo3/cms-t3editor (merged in TYPO3 13).
+     */
+    public const REMOVED_SYSTEM_EXTENSIONS = ['typo3/cms-t3editor' => 12];
+
+    /**
      * Real plugin releases: package name => version => directory in Plugins/.
      */
     public const PLUGINS = [
@@ -97,8 +102,12 @@ final class PackageCatalogue
         ],
         'doctrine/dbal' => [
             '2.13.9' => ['php' => '^7.1 || ^8'],
-            '3.9.0' => ['php' => '^7.4 || ^8.0'],
-            '4.4.4' => ['php' => '^8.2'],
+            '3.9.0' => ['php' => '^7.4 || ^8.0', 'psr/cache' => '^1.0 || ^2.0 || ^3.0'],
+            '4.4.4' => ['php' => '^8.2', 'psr/cache' => '^3.0'],
+        ],
+        'psr/cache' => [
+            '1.0.1' => ['php' => '>=5.3.0'],
+            '3.0.0' => ['php' => '>=8.0.0'],
         ],
         // Named like a core package, but versioned on its own
         'typo3/cms-cli' => [
@@ -146,6 +155,19 @@ final class PackageCatalogue
         // Claims TYPO3 12 support, but pins psr/log 1, which TYPO3 12 does not allow
         'acme/legacy-logger' => [
             '1.0.0' => ['typo3/cms-core' => '^11.5 || ^12.4', 'psr/log' => '^1.0'],
+        ],
+        // Supports TYPO3 14, but 1.0.0 pins acme/news 2, which does not
+        'acme/news-related' => [
+            '1.0.0' => ['typo3/cms-core' => '^13.4 || ^14.3', 'acme/news' => '^2.0'],
+            '1.1.0' => ['typo3/cms-core' => '^13.4 || ^14.3', 'acme/news' => '^2.0 || ^3.0'],
+        ],
+        // Supports TYPO3 14, but pins acme/news 2 in every release
+        'acme/news-pinned' => [
+            '1.0.0' => ['typo3/cms-core' => '^13.4 || ^14.3', 'acme/news' => '^2.0'],
+        ],
+        // Pins psr/cache 1, which doctrine/dbal 4 (required by TYPO3 13) rules out: a conflict two levels deep
+        'acme/cache-legacy' => [
+            '1.0.0' => ['typo3/cms-core' => '^12.4 || ^13.4', 'psr/cache' => '^1.0'],
         ],
         // Fixed in a later release, with a typo3/cms-core range that already allowed 12
         'acme/fixed-later' => [

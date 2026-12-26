@@ -57,6 +57,9 @@ final class UpgradeAnalyzer
     /** @var array<string, list<Link>> Requirements of the target core packages on other packages */
     private array $coreRequirements = [];
 
+    /** @var array<string, PackageInterface> Lowest release each upgraded package moves to */
+    private array $upgradeMinimums = [];
+
     private string $targetLabel = '';
 
     public function __construct(private readonly Composer $composer)
@@ -88,27 +91,36 @@ final class UpgradeAnalyzer
         $coreChanges = [];
         foreach ($rootConstraints as $section => $constraints) {
             foreach ($constraints as $name => $constraint) {
-                if ($this->isCorePackage($name) && $constraint !== $targetConstraint) {
+                if (isset($this->targetCore[$name]) && $constraint !== $targetConstraint) {
                     $coreChanges[$section][$name] = [$constraint, $targetConstraint];
                 }
             }
         }
 
+        // An upgrade can rule out packages that work with the target core themselves, e.g. an extension
+        // pinning an old version of the upgraded one. Repeat until no new package is affected.
         $upgrades = [];
-        $localPackages = [];
-        foreach ($this->findConflicts($rootConstraints) as $name => $reasons) {
-            $package = $this->installed[$name];
-            if ($package->getDistType() === 'path') {
-                $localPackages[$name] = $package;
-                continue;
+        $this->upgradeMinimums = [];
+        $handled = [];
+        do {
+            $foundNew = false;
+            foreach ($this->findConflicts($rootConstraints) as $name => $reasons) {
+                $package = $this->installed[$name];
+                // Local packages are edited instead of replaced, see below
+                if (isset($handled[$name]) || $package->getDistType() === 'path') {
+                    continue;
+                }
+                $handled[$name] = true;
+                $foundNew = true;
+                $upgrade = $this->findUpgrade($package, $reasons, $rootConstraints);
+                if ($upgrade instanceof PackageUpgrade) {
+                    $upgrades[$name] = $upgrade;
+                    $this->upgradeMinimums[$name] = $upgrade->lowestCompatible;
+                } else {
+                    $blockers[] = $this->createBlocker($package, $reasons, $rootConstraints);
+                }
             }
-            $upgrade = $this->findUpgrade($package, $reasons, $rootConstraints);
-            if ($upgrade instanceof PackageUpgrade) {
-                $upgrades[$name] = $upgrade;
-            } else {
-                $blockers[] = $this->createBlocker($package, $reasons, $rootConstraints);
-            }
-        }
+        } while ($foundNew);
 
         // Local packages are edited instead of replaced, also where they only require an upgraded package
         $localChanges = [];
@@ -319,6 +331,18 @@ final class UpgradeAnalyzer
                         $required->getPrettyConstraint()
                     );
                 }
+            }
+            if (isset($this->upgradeMinimums[$name])
+                && !$link->getConstraint()->matches(new Constraint('>=', $this->upgradeMinimums[$name]->getVersion()))
+            ) {
+                $reasons[] = sprintf(
+                    'requires %s %s, but %s has to be upgraded to %s or newer for %s',
+                    $name,
+                    $link->getPrettyConstraint(),
+                    $name,
+                    $this->upgradeMinimums[$name]->getPrettyVersion(),
+                    $this->targetLabel
+                );
             }
             if ($checkPlatform && PlatformRepository::isPlatformPackage($name)) {
                 $problem = $this->platformProblem($link);
