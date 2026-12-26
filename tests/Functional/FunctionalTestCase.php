@@ -12,6 +12,7 @@ namespace B13\Typo3Updater\Tests\Functional;
  */
 
 use B13\Typo3Updater\Tests\Functional\Fixtures\PackageCatalogue;
+use Composer\Composer;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Process\Process;
@@ -33,6 +34,9 @@ abstract class FunctionalTestCase extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        if (PHP_VERSION_ID < 80200) {
+            self::markTestSkipped('The fixtures need PHP 8.2, like TYPO3 13 and typo3/class-alias-loader 2.');
+        }
         $this->projectDir = self::workspace() . '/projects/' . bin2hex(random_bytes(6));
         mkdir($this->projectDir, 0777, true);
     }
@@ -81,7 +85,12 @@ abstract class FunctionalTestCase extends TestCase
                 ],
                 ['packagist.org' => false],
             ],
-            'config' => ['allow-plugins' => true],
+            // Listed one by one, Composer 2.3.0 fails on "allow-plugins": true
+            'config' => ['allow-plugins' => [
+                'b13/typo3-updater' => true,
+                'typo3/class-alias-loader' => true,
+                'typo3/cms-composer-installers' => true,
+            ]],
         ], $composerJson);
 
         if (is_dir($this->projectDir . '/packages')) {
@@ -168,7 +177,6 @@ abstract class FunctionalTestCase extends TestCase
         $process = new Process($command, $this->projectDir, [
             'COMPOSER_HOME' => self::workspace() . '/composer-home',
             'COMPOSER_CACHE_DIR' => self::workspace() . '/composer-cache',
-            'COMPOSER_DISABLE_NETWORK' => '1',
             'COMPOSER_NO_AUDIT' => '1',
             'COMPOSER_ALLOW_SUPERUSER' => '1',
             // Wide enough that messages are not wrapped
@@ -178,6 +186,9 @@ abstract class FunctionalTestCase extends TestCase
         ]);
         $process->setTimeout(300);
         if ($answers !== []) {
+            if (version_compare(Composer::getVersion(), '2.6.0', '<')) {
+                self::markTestSkipped('Composer reads answers from a pipe from version 2.6 on.');
+            }
             $process->setInput(implode("\n", $answers) . "\n");
         }
         $process->run();
